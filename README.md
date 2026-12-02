@@ -1,104 +1,198 @@
-# NoLoBotes — Android 0.4.0
+# NoLoBotes en Flutter (0.10.0)
 
-Aplicación de **gestión de alimentos del hogar y reducción del desperdicio** (ODS 12). Proyecto académico del curso Desarrollo de Aplicaciones Móviles (UPN). La versión 0.1.0 fue la base del sprint de persistencia (Semana 7). La 0.2.0 añadió recomendaciones de consumo, avisos, retiro parcial e impacto. La 0.3.0 respalda el inventario en un **servidor propio** (Node.js + Express + PostgreSQL) con Retrofit, Kotlin Coroutines y operaciones CRUD, y muestra los estados de carga, error y conectividad. La 0.4.0 añade la pantalla **Cerca**: un mapa de Google Maps con los puntos donde donar lo que no se va a consumir, con permisos de ubicación en tiempo de ejecución y un aviso de privacidad propio.
+Versión Flutter de NoLoBotes: inventario de alimentos del hogar para reducir el desperdicio (ODS 12).
+Usa el mismo servidor propio de la app Kotlin (`../NoLoBotes_Servidor`, Node.js + Express + PostgreSQL).
+Sigue la organización de widgets y navegación del proyecto Mi Market Flutter.
 
-## Abrir en Android Studio
+Avisa de los alimentos por vencer con notificaciones locales
+(`flutter_local_notifications`), con la misma regla RN-16 que la app Kotlin.
 
-1. Abre la carpeta `NoLoBotes` (la que contiene `settings.gradle.kts`) con **Open**.
-2. Usa un Android Studio compatible con AGP 8.9.2 (Meerkat 2024.3.1 o posterior).
-   - Gradle JDK: 17 o 21, en Settings → Build Tools → Gradle.
-3. Instala **Android SDK Platform 35** si el SDK Manager lo pide.
-4. Espera a que termine **Gradle Sync**. La primera vez necesita Internet.
-5. Levanta el servidor: en `../NoLoBotes_Servidor`, `npm install`, `npm run db:crear` y `npm start` (ver su README).
-6. Para ver el mapa de la pantalla Cerca, añade tu clave en `local.properties`:
-   `MAPS_API_KEY=tu_clave`. Sin ella la app funciona igual y la pantalla explica cómo ponerla (ver `docs/GEOLOCALIZACION.md`).
-7. Ejecuta en un emulador o teléfono con **Android 8.0 / API 26 o superior**.
+Se entra de dos formas (RF-23): con la contraseña de la familia, que el servidor guarda
+con scrypt, o con **Firebase Authentication**. Son la misma pantalla y el mismo formulario.
 
-Sin el servidor la app funciona igual (offline-first): los cambios quedan guardados en el teléfono con la etiqueta "Por subir" y se suben solos cuando el servidor vuelve. Las recetas usan la API pública TheMealDB.
+Desde 0.9.0 la app tiene cuatro pestañas en la barra de abajo, como la Kotlin:
+**Inventario**, **Recetas**, **Impacto** y **Ajustes**.
 
-**Teléfono físico por USB:** `adb reverse tcp:3000 tcp:3000` y compila con `.\gradlew.bat installDebug -Pnolobotes.servidor=http://localhost:3000/api/`.
+Desde 0.10.0 el inventario se guarda en el teléfono (**offline-first**, como Room en la
+app Kotlin). Se usa SQLite con el paquete `sqflite`:
 
-## Qué hace la app
+- Cada alta, edición, retiro o eliminación se escribe primero en el teléfono y luego se
+  sube al servidor. El id (UUID) lo genera el teléfono.
+- Sin conexión, la app abre con la sesión guardada y muestra lo del teléfono. Una franja
+  avisa «Sin conexión con el servidor» y cuántos cambios faltan subir.
+- Cada alimento pendiente lleva un icono de nube. Los cambios se suben al pulsar
+  «Reintentar», al deslizar para recargar y cada 30 segundos.
+- Conflictos, igual que en Kotlin: un POST con 409 (ya estaba) pasa a PUT; un PUT con
+  404 (el servidor lo perdió) pasa a POST.
+- Impacto se calcula con los retiros guardados si el servidor no responde.
+- La foto sigue necesitando conexión.
+- Al cerrar sesión se intenta subir lo pendiente y se borra la copia del teléfono.
 
-| Módulo | Qué puedes hacer |
-| --- | --- |
-| **Introducción** | 3 pantallas la primera vez. Al final pide permiso para los avisos. Guarda la bandera `onboarding_completed` en DataStore. |
-| **Inventario** | Registrar, editar, buscar y filtrar (por vencer o por ubicación). El estado se muestra en colores con texto (vencido / hoy / pronto / con tiempo), con un resumen arriba. |
-| **Respaldo en el servidor** | Tarjeta con el estado del servidor (sincronizando, respaldado, sin conexión, error, vacío) y cada alimento con "En el servidor" o "Por subir". Deslizar hacia abajo o tocar Sincronizar consulta el servidor. Eliminar (con confirmación) borra un registro hecho por error. |
-| **Usar / retirar** | Retirar todo o una parte, indicando el destino: consumido, usado en receta, regalado/donado o desperdiciado. Lo que queda sigue en el inventario. |
-| **Recetas** | Buscar por ingrediente; las sugerencias salen de lo que vence antes. Ver el detalle (ingredientes y preparación). La última búsqueda y las recetas abiertas se guardan para verlas sin conexión. |
-| **Impacto** | % aprovechado del mes, desperdicios, barras por destino e historial completo (meta ODS 12.3). |
-| **Avisos** | Notificación diaria (~9:00) de lo que vence en 48 h / 24 h, con WorkManager. Botón "Probar aviso ahora". |
-| **Cerca** | Mapa de Google Maps y lista de los puntos donde donar alimentos (bancos, comedores, parroquias, mercados, compostaje y acopio), ordenados por distancia. Filtros por radio (2/5/10 km) y por tipo, búsqueda y "Cómo llegar". Pide la ubicación solo si aceptas el aviso de privacidad, y sin ella funciona igual. |
-| **Ajustes** | Avisos, orden del inventario, tema oscuro, consejo inicial e interruptor de ubicación y privacidad. Prueba de conexión con TheMealDB y con el servidor NoLoBotes; en debug, pruebas de error 404, 400 y tiempo agotado. |
+## Requisitos
+- Flutter 3.47.9 (Dart 3.13). En esta PC está en `D:\DevCache\flutter` (fuera del PATH).
+- Android SDK y un emulador con Android 8 o superior.
+- El servidor NoLoBotes encendido para ingresar la primera vez: en `NoLoBotes_Servidor`,
+  `npm run db:crear` (una vez) y `npm start`. Después la app funciona también sin él.
 
-## Arquitectura
+## Ejecutar
+```powershell
+$env:PUB_CACHE = "D:\DevCache\pub-cache"
+$env:GRADLE_USER_HOME = "D:\DevCache\gradle"
+D:\DevCache\flutter\bin\flutter pub get
+D:\DevCache\flutter\bin\flutter run
+```
+El emulador ve la PC en `10.0.2.2:3000`. Para un teléfono por USB:
+`adb reverse tcp:3000 tcp:3000` y `flutter run --dart-define=NOLOBOTES_API=http://localhost:3000/api`.
 
-**Compose → ViewModel (StateFlow / UiState) → contrato Repository (domain) → Room · DataStore · SharedPreferences · Retrofit · WorkManager**
+Cuenta de prueba, si la base tiene los ejemplos: `demo@nolobotes.test` / `Demo1234`, con los perfiles Ana, Luis y Sofía.
 
-| Requisito del curso | Dónde verlo |
-| --- | --- |
-| Jetpack Compose + Material Design 3 | `ui/screens/`, `ui/components/`, `ui/theme/` (paleta clara/oscura propia) |
-| MVVM + ViewModel + UI State | `viewmodel/`: un `XxxUiState` por pantalla, eventos como funciones |
-| Repository y separación de responsabilidades | `domain/repository/` (contratos) y `data/repository/` (implementaciones) |
-| SQLite con Room | `data/local/`: 6 tablas, versión 3 con migraciones 1→2 y 2→3 explícitas |
-| DataStore | `LocalSettingsRepository.kt`: tema, orden, avisos 48/24 h, onboarding |
-| SharedPreferences | `LegacyTipPreferences.kt`: consejo de bienvenida |
-| Consumo de APIs REST con Retrofit y Coroutines | `data/remote/RetrofitClient.kt` (configuración central), `data/remote/server/NoLoBotesApiService.kt` (funciones `suspend`), `ApiResult.kt` (manejo de respuestas) |
-| Operaciones CRUD | `ServerSyncRepository.kt`: GET, POST, PUT y DELETE contra `NoLoBotes_Servidor`; ver `docs/API_REST.md` |
-| Estados de carga, error y conectividad | `viewmodel/ServerUiState.kt`, `data/network/AndroidConnectivityObserver.kt`, tarjeta del servidor en `InventoryScreen.kt` |
-| Tareas en segundo plano | `data/alerts/` (avisos) y `data/sync/` (reintento de la sincronización con WorkManager) |
-| Geolocalización y Google Maps | `ui/screens/NearbyScreen.kt` (maps-compose), `data/location/PlayServicesLocationProvider.kt`, distancias en `domain/model/Nearby.kt`; ver `docs/GEOLOCALIZACION.md` |
-| Permisos en tiempo de ejecución | Notificaciones (Android 13+) y ubicación, con aviso propio antes del diálogo del sistema |
-| Pruebas | `app/src/test/` (49 JVM) y `app/src/androidTest/` (13 en dispositivo) |
+## Verificar
+```powershell
+D:\DevCache\flutter\bin\flutter analyze
+D:\DevCache\flutter\bin\flutter test
+D:\DevCache\flutter\bin\flutter build apk --debug
+```
+Las pruebas no necesitan el servidor: `test/servidor_simulado.dart` responde como el Express real.
+`test/offline_test.dart` prueba la copia del teléfono, la sincronización y, con
+`sqflite_common_ffi`, la base SQLite real en la PC.
 
-`AppContainer` crea las dependencias una sola vez y las inyecta a mano; no hace falta Hilt.
+## Organización
+| Carpeta | Responsabilidad |
+|---|---|
+| `lib/main.dart` | Inicia Flutter y ejecuta `NoLoBotesApp` |
+| `lib/app` | `MaterialApp`, tema Material 3, rutas con nombre (`RutasApp`) |
+| `lib/widgets` | `CascaraPrincipal` (las cuatro pestañas), `InicioApp` (FutureBuilder), proveedores (InheritedWidget), estados de carga y error |
+| `lib/screens` | Ingreso, perfiles, inventario, formulario, retiro, impacto, recetas, ajustes y estado del servidor |
+| `lib/models` | `Alimento`, `Movimiento`, `Destino`, impacto, avisos (RN-16), recetas, ajustes y validaciones RN-02, RN-03, RN-14 |
+| `lib/repositories` | Fachadas del inventario (offline-first: lista como `Stream` desde el teléfono y sincronización con el servidor) y de las recetas |
+| `lib/servicios` | Copia local del inventario (`AlmacenLocalSqlite`, tablas alimentos, movimientos y meta), clientes REST con `http` (servidor propio y TheMealDB), mensajes de error del contrato, preferencias, notificaciones de aviso y fotos (RF-41) |
+| `test` | Pruebas unitarias y de widgets |
 
-## Comandos (PowerShell, desde `NoLoBotes`)
+## Rutas
+| Ruta | Pantalla | Argumento |
+|---|---|---|
+| `/` | Inicio → Ingreso, «¿Quién eres?» o las cuatro pestañas, según la sesión | Ninguno |
+| `/alimento` | Registrar o editar | `Alimento` o nada |
+| `/retiro` | Usar / retirar | `Alimento` (obligatorio) |
+| `/impacto` | Impacto | Ninguno |
+| `/servidor` | Estado del servidor | Ninguno |
+| `/avisos` | Avisos de vencimiento: interruptores de 48 h / 24 h y prueba | Ninguno |
+| `/recetas` | Recetas por ingrediente | Nombre del ingrediente o nada |
+| `/receta` | Una receta: ingredientes y preparación | `Receta` (obligatorio) |
+| `/ajustes` | Cuenta, avisos, orden, tema y pruebas de conexión | Ninguno |
+
+## Avisos de vencimiento (PB-06)
+
+Misma regla **RN-16** que la app Kotlin: con 48 h avisa lo que vence hoy, mañana y en 2 días; con solo 24 h,
+hoy y mañana; sin ningún aviso activo no notifica nada, ni siquiera lo ya vencido. El aviso sale a las 9:00.
+
+La diferencia está en cómo se dispara. La Kotlin usa WorkManager y recalcula el aviso cada mañana. Flutter no
+tiene un equivalente sin sumar otro plugin, así que `PlanificadorAvisos` adelanta el cálculo: simula cada uno de
+los próximos 14 días y deja programada la notificación que tocaría ese día. Se vuelve a planificar cada vez que
+cambia el inventario, así que el texto nunca queda viejo.
+
+La regla vive en `lib/models/avisos.dart` y no depende de Android: se prueba con `flutter test`
+(`test/avisos_test.dart`). `NotificadorNulo` permite que las pruebas de widgets corran sin tocar el sistema.
+
+Sin el permiso de Android 13+ el interruptor queda apagado con su explicación, en vez de prometer un aviso que
+no va a llegar. Sin permiso de alarma exacta se programa de forma inexacta en lugar de fallar.
+
+## Foto de cada alimento (RF-41)
+
+El formulario ofrece **Tomar foto**, **Galería** y **Quitar**. `image_picker` entrega la imagen ya
+reducida a 1024 px con calidad 80: una foto de cámara pesa varios MB y para una miniatura sobra
+con eso, así la subida es rápida con datos móviles y nunca se acerca al límite de 2 MB del servidor.
+
+La foto se sube **después** de guardar el alimento, porque hasta ese momento el servidor no conoce
+su id. Si la subida falla, el alimento ya quedó guardado: el repositorio añade el aviso al mensaje
+en vez de hacer creer que no se registró nada.
+
+| Clase (`lib/servicios/fotos.dart`) | Para qué |
+|---|---|
+| `SelectorDeFotos` | De dónde sale la imagen. `SelectorImagePicker` en el teléfono, `SelectorNulo` donde no hay cámara ni galería (las pruebas, un escritorio): ahí el formulario no ofrece la foto |
+| `AlmacenFotos` | Dónde vive la imagen. Hoy `AlmacenFotosServidor` (PUT/GET/DELETE `…/alimentos/{id}/foto`) |
+
+Firebase Storage exige el plan de pago **Blaze** para crear el bucket desde el 30/10/2024, y el
+proyecto está en Spark, así que las fotos las guarda el servidor propio en PostgreSQL. Como las
+pantallas solo conocen `AlmacenFotos`, pasar a Firebase Storage sería escribir otra implementación
+de esa interfaz, sin tocar el formulario, el inventario ni el repositorio.
+
+En el inventario, el alimento con foto muestra la miniatura en lugar del icono de su categoría;
+mientras baja, o si falla, se ve el icono de siempre. La dirección lleva
+`?v=<fotoActualizadaEn>` para que al reemplazar la foto no se siga viendo la anterior desde la caché.
+
+## Entrar con Firebase Authentication (RF-23)
+
+La pantalla de ingreso tiene dos botones sobre el mismo formulario:
+
+| Botón | Quién comprueba la contraseña | Qué viaja al servidor |
+|---|---|---|
+| «Iniciar sesión» | El servidor NoLoBotes, con scrypt | El correo y la contraseña |
+| «Entrar con Firebase» | Firebase Authentication | Solo el **ID token** |
+
+Con Firebase la contraseña no llega al servidor NoLoBotes. El servidor verifica el ID
+token (firma RS256 contra las claves públicas de Google, más `aud`, `iss` y `exp`) y
+devuelve el **mismo** token de sesión que el ingreso normal: de ahí en adelante la app
+no distingue cómo entró la familia.
+
+### Ya está configurado
+
+Proyecto **`nolobotes-4026a`**, app Android `com.nolobotes.flutter`. Los cuatro valores
+de `google-services.json` están en `lib/firebase/opciones_firebase.dart`, y el servidor
+tiene el mismo `projectId` en `FIREBASE_PROJECT_ID` (archivo `.env`).
+
+El `apiKey` de Firebase **no es un secreto**: viaja dentro de cada APK e identifica al
+proyecto, no autoriza nada. Lo que protege la cuenta es que el servidor verifique el ID
+token y que Authentication solo acepte los proveedores habilitados.
+
+No hace falta `google-services.json` dentro del proyecto: las opciones se pasan a
+`Firebase.initializeApp(options:)` desde el código. Tampoco una cuenta de servicio en el
+servidor, que solo usa las claves públicas de Google.
+
+**Authentication → Correo electrónico/contraseña** ya está habilitado en la consola, y el
+ingreso por Firebase se comprobó contra el proyecto real. Si alguien usa otro proyecto sin
+habilitarlo, Firebase responde `CONFIGURATION_NOT_FOUND` y el ingreso propio del servidor funciona igual.
+
+### Usar otro proyecto
+
+Sin tocar el código, con `--dart-define` (y el mismo `projectId` en el `.env` del servidor):
 
 ```powershell
-.\gradlew.bat assembleDebug               # APK en app/build/outputs/apk/debug/
-.\gradlew.bat testDebugUnitTest           # 49 pruebas JVM
-.\gradlew.bat connectedDebugAndroidTest   # 13 pruebas en emulador/teléfono (Room, migraciones, sincronización, ubicación)
+D:\DevCache\flutter\bin\flutter run `
+  --dart-define=FIREBASE_API_KEY=AIza... `
+  --dart-define=FIREBASE_APP_ID=1:123456789012:android:abc123 `
+  --dart-define=FIREBASE_PROJECT_ID=otro-proyecto `
+  --dart-define=FIREBASE_SENDER_ID=123456789012
 ```
 
-## Datos y privacidad
+Si se deja vacío cualquiera de los cuatro, el botón de Firebase no aparece y la app
+funciona con el ingreso propio. Por eso `flutter test` y `flutter build` nunca dependen
+de la consola de Firebase.
 
-- El inventario y el historial se guardan primero en el teléfono (`nolobotes.db`).
-- Con el servidor encendido, se respaldan en PostgreSQL (`nolobotes`): nombre, cantidad, fechas, ubicación y destino de cada retiro. No se envían datos personales.
-- A la API de recetas solo se envía el ingrediente buscado.
-- **Ubicación:** solo se pide si la activas, se usa mientras la pantalla Cerca está abierta y vive en memoria. No se guarda en la base de datos ni se envía al servidor. Lo único que se guarda es si la activaste o no. Puedes apagarla en Ajustes.
-- El servidor todavía no tiene cuenta de usuario (RF-23): es para usarlo en la propia PC, no en Internet.
-- Release solo permite HTTPS; HTTP sin cifrar solo se permite hacia el servidor de la PC (`network_security_config.xml`).
-- No se guardan contraseñas ni tokens.
-- La fecha de vencimiento ayuda a organizarse; no certifica que un alimento sea seguro.
+## Recetas (PB-05)
+«¿Qué cocino con esto?» busca recetas por ingrediente en
+[TheMealDB](https://www.themealdb.com/api.php), un servicio público de solo lectura.
+Son dos consultas GET: `filter.php?i=` para la lista y `lookup.php?i=` para una receta.
 
-## Historial de versiones
+- El inventario **no** se envía: solo viaja el ingrediente buscado.
+- Los atajos proponen lo que vence antes, para consumirlo primero (PB-05).
+- `traductor_ingredientes.dart` pasa el nombre del inventario al término que pide la API
+  («Pechuga de pollo» → `chicken_breast`), con tildes y plurales. Es la misma tabla de la
+  app Kotlin, comprobada contra el servicio.
+- Lo consultado queda guardado en el teléfono: sin Internet se muestra la última búsqueda,
+  con la fecha a la vista, y las recetas ya abiertas siguen disponibles.
 
-| Versión | Fecha | Cambios |
-| --- | --- | --- |
-| 0.1.0 | 09/2026 | Base del sprint de persistencia: inventario Room, historial, DataStore (tema/orden), SharedPreferences (consejo), contrato REST propuesto. |
-| 0.2.0 | 14/10/2026 | Recetas reales (TheMealDB) con caché Room, retiro parcial, avisos WorkManager, introducción, pantalla Impacto, DatePicker, filtros, migración BD 1→2 y 14 pruebas nuevas. |
-| 0.4.0 | 31/10/2026 | Sprint de geolocalización: pantalla Cerca con Google Maps (maps-compose), catálogo de 12 puntos de donación de Trujillo, distancias Haversine, filtros por radio y tipo, búsqueda, "Cómo llegar" con intent `geo:`, permisos de ubicación en tiempo de ejecución con aviso de privacidad propio, interruptor en Ajustes y 19 pruebas nuevas (17 JVM y 2 en dispositivo). |
-| 0.3.0 | 18/10/2026 | Servidor propio (Node.js + Express + PostgreSQL) y respaldo del inventario (RF-24): Retrofit centralizado, funciones `suspend`, CRUD (GET, POST, PUT, DELETE), eliminar con confirmación, estados de carga/error/sin conexión, observador de conectividad, reintento con WorkManager, migración BD 2→3, panel de pruebas del servidor y 15 pruebas nuevas. |
+## Ajustes
+Reúne lo que antes estaba repartido: la cuenta de la familia (cambiar de perfil, cerrar
+sesión), los avisos de vencimiento, el orden del inventario, el tema oscuro, las dos
+pruebas de conexión (TheMealDB y el servidor propio) y la versión.
 
-## Documentación
+El tema y el orden se guardan con `shared_preferences`, con las mismas claves
+(`dark_theme`, `inventory_sort`) que el DataStore de la app Kotlin.
 
-- `docs/ARQUITECTURA.md`: capas, flujo y decisiones.
-- `docs/PERSISTENCIA.md`: tablas, migraciones, preferencias.
-- `docs/API_REST.md`: TheMealDB y el servidor propio: endpoints, JSON y códigos HTTP.
-- `docs/GEOLOCALIZACION.md`: pantalla Cerca, clave de Google Maps, permisos y privacidad.
-- `docs/PRUEBAS.md`: pruebas y evidencias.
-- `docs/SIGUIENTES_PASOS.md`: próximos pasos.
-- `../NoLoBotes_Servidor/CONTRATO_API.md`: contrato completo del servidor.
-
-El documento de requerimientos (Word), las capturas y las guías de exposición están fuera del código, en `../NOLOBOTES DOCUMENTACIÓN/`.
-
-**Versiones fijadas:**
-- Kotlin 2.1.20, AGP 8.9.2, Gradle 8.11.1
-- Compose BOM 2025.04.01
-- Room 2.7.1, DataStore 1.1.4, WorkManager 2.10.0
-- Retrofit 2.11.0, OkHttp logging-interceptor 4.12.0, Coil 2.7.0
-- maps-compose 6.6.0, play-services-maps 19.2.0, play-services-location 21.3.0
-- `minSdk=26`, `targetSdk=35`
-- Servidor: Node.js 24, Express 5.3, pg 8.23, PostgreSQL 16
+## Diferencias con la app Kotlin 0.6.0
+- La app Kotlin **no** tiene Firebase: entra solo con la contraseña del servidor.
+- No guarda datos en el teléfono: sin servidor muestra el error y el botón Reintentar.
+- La foto del alimento (RF-41) solo está en Flutter: la Kotlin no la tiene.
+- De la Kotlin falta aquí **Cerca** (puntos de donación en el mapa) y, de Ajustes, la
+  introducción y el consejo de bienvenida.
