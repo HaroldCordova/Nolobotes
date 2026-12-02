@@ -1,198 +1,92 @@
-# NoLoBotes en Flutter (0.10.0)
+# NoLoBotes – Servidor REST
 
-Versión Flutter de NoLoBotes: inventario de alimentos del hogar para reducir el desperdicio (ODS 12).
-Usa el mismo servidor propio de la app Kotlin (`../NoLoBotes_Servidor`, Node.js + Express + PostgreSQL).
-Sigue la organización de widgets y navegación del proyecto Mi Market Flutter.
-
-Avisa de los alimentos por vencer con notificaciones locales
-(`flutter_local_notifications`), con la misma regla RN-16 que la app Kotlin.
-
-Se entra de dos formas (RF-23): con la contraseña de la familia, que el servidor guarda
-con scrypt, o con **Firebase Authentication**. Son la misma pantalla y el mismo formulario.
-
-Desde 0.9.0 la app tiene cuatro pestañas en la barra de abajo, como la Kotlin:
-**Inventario**, **Recetas**, **Impacto** y **Ajustes**.
-
-Desde 0.10.0 el inventario se guarda en el teléfono (**offline-first**, como Room en la
-app Kotlin). Se usa SQLite con el paquete `sqflite`:
-
-- Cada alta, edición, retiro o eliminación se escribe primero en el teléfono y luego se
-  sube al servidor. El id (UUID) lo genera el teléfono.
-- Sin conexión, la app abre con la sesión guardada y muestra lo del teléfono. Una franja
-  avisa «Sin conexión con el servidor» y cuántos cambios faltan subir.
-- Cada alimento pendiente lleva un icono de nube. Los cambios se suben al pulsar
-  «Reintentar», al deslizar para recargar y cada 30 segundos.
-- Conflictos, igual que en Kotlin: un POST con 409 (ya estaba) pasa a PUT; un PUT con
-  404 (el servidor lo perdió) pasa a POST.
-- Impacto se calcula con los retiros guardados si el servidor no responde.
-- La foto sigue necesitando conexión.
-- Al cerrar sesión se intenta subir lo pendiente y se borra la copia del teléfono.
+Node.js + Express 5 + PostgreSQL. Respalda el inventario de alimentos de la app Android NoLoBotes (0.3.0): CRUD de alimentos, registro de retiros y el indicador de impacto (ODS 12.3). La app guarda primero en el teléfono (Room) y sincroniza con este servidor cuando hay conexión.
 
 ## Requisitos
-- Flutter 3.47.9 (Dart 3.13). En esta PC está en `D:\DevCache\flutter` (fuera del PATH).
-- Android SDK y un emulador con Android 8 o superior.
-- El servidor NoLoBotes encendido para ingresar la primera vez: en `NoLoBotes_Servidor`,
-  `npm run db:crear` (una vez) y `npm start`. Después la app funciona también sin él.
 
-## Ejecutar
-```powershell
-$env:PUB_CACHE = "D:\DevCache\pub-cache"
-$env:GRADLE_USER_HOME = "D:\DevCache\gradle"
-D:\DevCache\flutter\bin\flutter pub get
-D:\DevCache\flutter\bin\flutter run
-```
-El emulador ve la PC en `10.0.2.2:3000`. Para un teléfono por USB:
-`adb reverse tcp:3000 tcp:3000` y `flutter run --dart-define=NOLOBOTES_API=http://localhost:3000/api`.
+- Node.js 20.12 o superior (probado con 24.14).
+- PostgreSQL 13 o superior (probado con 16). En esta PC corre como servicio de Windows desde `D:\PostgreSQL`.
 
-Cuenta de prueba, si la base tiene los ejemplos: `demo@nolobotes.test` / `Demo1234`, con los perfiles Ana, Luis y Sofía.
+## Ejecución
 
-## Verificar
-```powershell
-D:\DevCache\flutter\bin\flutter analyze
-D:\DevCache\flutter\bin\flutter test
-D:\DevCache\flutter\bin\flutter build apk --debug
-```
-Las pruebas no necesitan el servidor: `test/servidor_simulado.dart` responde como el Express real.
-`test/offline_test.dart` prueba la copia del teléfono, la sincronización y, con
-`sqflite_common_ffi`, la base SQLite real en la PC.
+1. Abrir esta carpeta en una terminal.
+2. `npm install` (solo la primera vez).
+3. `npm run db:crear`: crea la base `nolobotes`, sus tablas, las categorías, la familia de prueba y 7 alimentos de ejemplo. Se puede repetir sin duplicar datos. Sobre una base anterior a la 1.1.0, agrega las cuentas familiares y conserva lo que había.
+4. `npm start`. Para recargar al editar el código: `npm run dev`.
+5. Queda en `http://localhost:3000/api`. Desde el emulador Android: `http://10.0.2.2:3000/api/`.
 
-## Organización
-| Carpeta | Responsabilidad |
-|---|---|
-| `lib/main.dart` | Inicia Flutter y ejecuta `NoLoBotesApp` |
-| `lib/app` | `MaterialApp`, tema Material 3, rutas con nombre (`RutasApp`) |
-| `lib/widgets` | `CascaraPrincipal` (las cuatro pestañas), `InicioApp` (FutureBuilder), proveedores (InheritedWidget), estados de carga y error |
-| `lib/screens` | Ingreso, perfiles, inventario, formulario, retiro, impacto, recetas, ajustes y estado del servidor |
-| `lib/models` | `Alimento`, `Movimiento`, `Destino`, impacto, avisos (RN-16), recetas, ajustes y validaciones RN-02, RN-03, RN-14 |
-| `lib/repositories` | Fachadas del inventario (offline-first: lista como `Stream` desde el teléfono y sincronización con el servidor) y de las recetas |
-| `lib/servicios` | Copia local del inventario (`AlmacenLocalSqlite`, tablas alimentos, movimientos y meta), clientes REST con `http` (servidor propio y TheMealDB), mensajes de error del contrato, preferencias, notificaciones de aviso y fotos (RF-41) |
-| `test` | Pruebas unitarias y de widgets |
+**Cuenta de prueba** (solo con los ejemplos): `demo@nolobotes.test` / `Demo1234`, con los perfiles Ana, Luis y Sofía.
 
-## Rutas
-| Ruta | Pantalla | Argumento |
-|---|---|---|
-| `/` | Inicio → Ingreso, «¿Quién eres?» o las cuatro pestañas, según la sesión | Ninguno |
-| `/alimento` | Registrar o editar | `Alimento` o nada |
-| `/retiro` | Usar / retirar | `Alimento` (obligatorio) |
-| `/impacto` | Impacto | Ninguno |
-| `/servidor` | Estado del servidor | Ninguno |
-| `/avisos` | Avisos de vencimiento: interruptores de 48 h / 24 h y prueba | Ninguno |
-| `/recetas` | Recetas por ingrediente | Nombre del ingrediente o nada |
-| `/receta` | Una receta: ingredientes y preparación | `Receta` (obligatorio) |
-| `/ajustes` | Cuenta, avisos, orden, tema y pruebas de conexión | Ninguno |
+Antes de una demostración, `npm run db:reiniciar` borra la base y la vuelve a crear con los ejemplos. Con `--sin-ejemplos` (por ejemplo `node scripts/base-de-datos.js crear --sin-ejemplos`) solo quedan las categorías.
 
-## Avisos de vencimiento (PB-06)
+Si PostgreSQL usa otro usuario, contraseña o puerto, copiar `.env.example` como `.env` y ajustar `PGUSER`, `PGPASSWORD`, `PGHOST`, `PGPORT` y `PGDATABASE`.
 
-Misma regla **RN-16** que la app Kotlin: con 48 h avisa lo que vence hoy, mañana y en 2 días; con solo 24 h,
-hoy y mañana; sin ningún aviso activo no notifica nada, ni siquiera lo ya vencido. El aviso sale a las 9:00.
+**Teléfono físico por USB:** `adb reverse tcp:3000 tcp:3000` y compilar la app con `-Pnolobotes.servidor=http://localhost:3000/api/`. El servidor escucha solo en `127.0.0.1`: no queda expuesto en la red WiFi.
 
-La diferencia está en cómo se dispara. La Kotlin usa WorkManager y recalcula el aviso cada mañana. Flutter no
-tiene un equivalente sin sumar otro plugin, así que `PlanificadorAvisos` adelanta el cálculo: simula cada uno de
-los próximos 14 días y deja programada la notificación que tocaría ese día. Se vuelve a planificar cada vez que
-cambia el inventario, así que el texto nunca queda viejo.
+## Endpoints
 
-La regla vive en `lib/models/avisos.dart` y no depende de Android: se prueba con `flutter test`
-(`test/avisos_test.dart`). `NotificadorNulo` permite que las pruebas de widgets corran sin tocar el sistema.
+| Método | Ruta | Operación |
+| --- | --- | --- |
+| GET | /api/estado | Salud del servicio y de la base (200 o 503) |
+| GET | /api/categorias | Catálogo de categorías |
+| POST | /api/auth/registro | Crear la cuenta de una familia y su primer perfil (201) |
+| POST | /api/auth/ingreso | Iniciar sesión: devuelve el token, la familia y sus perfiles |
+| POST | /api/auth/firebase | Entrar con Firebase Authentication: cambia el ID token por la misma sesión (200, o 201 la primera vez) |
+| GET | /api/auth/sesion | Familia y perfiles de la sesión actual |
+| POST | /api/auth/salir | Cerrar la sesión de este teléfono |
+| GET | /api/perfiles | Listar los integrantes |
+| POST | /api/perfiles | Agregar un integrante (201) |
+| GET | /api/alimentos | Listar (`?estado=todos` incluye los retirados; `?demora=ms` para probar el timeout) |
+| GET | /api/alimentos/:id | Consultar uno |
+| POST | /api/alimentos | Registrar (201) |
+| PUT | /api/alimentos/:id | Actualizar (200) |
+| DELETE | /api/alimentos/:id | Eliminar (200; 409 si tiene retiros) |
+| GET | /api/alimentos/:id/foto | Descargar la foto del alimento (RF-41) |
+| PUT | /api/alimentos/:id/foto | Guardar o reemplazar la foto: el cuerpo es la imagen, no JSON (máx. 2 MB, JPEG/PNG/WebP) |
+| DELETE | /api/alimentos/:id/foto | Quitar la foto |
+| GET | /api/movimientos | Listar retiros |
+| POST | /api/movimientos | Registrar un retiro (201) |
+| GET | /api/impacto | % aprovechado por mes |
 
-Sin el permiso de Android 13+ el interruptor queda apagado con su explicación, en vez de prometer un aviso que
-no va a llegar. Sin permiso de alarma exacta se programa de forma inexacta en lugar de fallar.
+Solo `/api/estado`, `/api/categorias`, registro, ingreso y el ingreso con Firebase son públicos. Las demás rutas piden `Authorization: Bearer <token>` y responden 401 sin él.
 
-## Foto de cada alimento (RF-41)
+**Las fotos (RF-41)** viven en la tabla `fotos_alimento` (una por alimento, `BYTEA`, máximo 2 MB, con
+el tipo de la imagen), separadas por familia como el resto y borradas con el alimento (`ON DELETE CASCADE`).
+No viajan en el listado: `GET /api/alimentos` solo dice `tieneFoto` y `fotoActualizadaEn`, y la imagen se
+pide aparte. No se usa Firebase Storage porque exige el plan de pago Blaze desde el 30/10/2024.
 
-El formulario ofrece **Tomar foto**, **Galería** y **Quitar**. `image_picker` entrega la imagen ya
-reducida a 1024 px con calidad 80: una foto de cámara pesa varios MB y para una miniatura sobra
-con eso, así la subida es rápida con datos móviles y nunca se acerca al límite de 2 MB del servidor.
+El detalle (cuerpos JSON y códigos 200/201/400/401/404/409/500/503) está en `CONTRATO_API.md`. Cada solicitud se muestra en la consola: `POST /api/alimentos → 201 (16 ms)`.
 
-La foto se sube **después** de guardar el alimento, porque hasta ese momento el servidor no conoce
-su id. Si la subida falla, el alimento ya quedó guardado: el repositorio añade el aviso al mensaje
-en vez de hacer creer que no se registró nada.
+## Estructura
 
-| Clase (`lib/servicios/fotos.dart`) | Para qué |
-|---|---|
-| `SelectorDeFotos` | De dónde sale la imagen. `SelectorImagePicker` en el teléfono, `SelectorNulo` donde no hay cámara ni galería (las pruebas, un escritorio): ahí el formulario no ofrece la foto |
-| `AlmacenFotos` | Dónde vive la imagen. Hoy `AlmacenFotosServidor` (PUT/GET/DELETE `…/alimentos/{id}/foto`) |
+| Archivo / carpeta | Qué hace |
+| --- | --- |
+| `src/servidor.js` | Arranca Express en el puerto 3000 y cierra las conexiones con Ctrl + C |
+| `src/app.js` | Crea la app: `express.json()`, registro de solicitudes, rutas en `/api`, 404 y manejo de errores |
+| `src/config.js` | Puerto, host y datos de PostgreSQL desde variables de entorno (`.env` opcional) |
+| `src/routes/` | Rutas de cada recurso: `alimentoRoutes`, `movimientoRoutes`, `estadoRoutes` |
+| `src/controllers/` | Leen la solicitud, validan, llaman a la capa de datos y eligen el código HTTP |
+| `src/validators/validaciones.js` | Mismas reglas que la app (RN-02, RN-03, catálogos, UUID, fechas) |
+| `src/data/` | SQL parametrizado con `pg`: `pool.js`, `alimentoStore.js` (incluye las fotos), `movimientoStore.js`, `categoriaStore.js` |
+| `src/middleware/errores.js` | JSON mal formado → 400, base caída → 503, otro error → 500 sin trazas |
+| `db/01_esquema.sql` | Tablas (incluida `fotos_alimento`), restricciones CHECK, llaves foráneas, índices, disparador y vistas |
+| `db/02_categorias.sql`, `db/03_ejemplos.sql` | Catálogo y datos de ejemplo (fechas relativas a hoy) |
+| `scripts/base-de-datos.js` | `npm run db:crear` y `npm run db:reiniciar` |
+| `src/seguridad/claves.js`, `src/middleware/autenticacion.js` | Hash de contraseñas (scrypt), tokens y verificación de la sesión |
+| `test/api.test.js` | 53 pruebas de integración con `node:test`, contra la base aparte `nolobotes_test` |
 
-Firebase Storage exige el plan de pago **Blaze** para crear el bucket desde el 30/10/2024, y el
-proyecto está en Spark, así que las fotos las guarda el servidor propio en PostgreSQL. Como las
-pantallas solo conocen `AlmacenFotos`, pasar a Firebase Storage sería escribir otra implementación
-de esa interfaz, sin tocar el formulario, el inventario ni el repositorio.
+## Pruebas
 
-En el inventario, el alimento con foto muestra la miniatura en lugar del icono de su categoría;
-mientras baja, o si falla, se ve el icono de siempre. La dirección lleva
-`?v=<fotoActualizadaEn>` para que al reemplazar la foto no se siga viendo la anterior desde la caché.
+`npm test` borra y crea la base `nolobotes_test`, levanta el servidor en un puerto libre y prueba cada endpoint: códigos 200, 201, 400, 404 y 409, JSON mal formado, la cabecera `Location`, el disparador de `actualizadoEn`, la restricción RESTRICT al borrar y la vista de impacto. No toca la base `nolobotes` de la demostración.
 
-## Entrar con Firebase Authentication (RF-23)
+`test/firebase.test.js` prueba aparte el verificador de ID token, sin base ni red: genera un par de claves RSA y comprueba qué rechaza (firma inválida, otra clave, otro proyecto, emisor falso, token vencido, `alg` distinto de RS256). **74 pruebas en total.**
 
-La pantalla de ingreso tiene dos botones sobre el mismo formulario:
+## Seguridad y límites
 
-| Botón | Quién comprueba la contraseña | Qué viaja al servidor |
-|---|---|---|
-| «Iniciar sesión» | El servidor NoLoBotes, con scrypt | El correo y la contraseña |
-| «Entrar con Firebase» | Firebase Authentication | Solo el **ID token** |
-
-Con Firebase la contraseña no llega al servidor NoLoBotes. El servidor verifica el ID
-token (firma RS256 contra las claves públicas de Google, más `aud`, `iss` y `exp`) y
-devuelve el **mismo** token de sesión que el ingreso normal: de ahí en adelante la app
-no distingue cómo entró la familia.
-
-### Ya está configurado
-
-Proyecto **`nolobotes-4026a`**, app Android `com.nolobotes.flutter`. Los cuatro valores
-de `google-services.json` están en `lib/firebase/opciones_firebase.dart`, y el servidor
-tiene el mismo `projectId` en `FIREBASE_PROJECT_ID` (archivo `.env`).
-
-El `apiKey` de Firebase **no es un secreto**: viaja dentro de cada APK e identifica al
-proyecto, no autoriza nada. Lo que protege la cuenta es que el servidor verifique el ID
-token y que Authentication solo acepte los proveedores habilitados.
-
-No hace falta `google-services.json` dentro del proyecto: las opciones se pasan a
-`Firebase.initializeApp(options:)` desde el código. Tampoco una cuenta de servicio en el
-servidor, que solo usa las claves públicas de Google.
-
-**Authentication → Correo electrónico/contraseña** ya está habilitado en la consola, y el
-ingreso por Firebase se comprobó contra el proyecto real. Si alguien usa otro proyecto sin
-habilitarlo, Firebase responde `CONFIGURATION_NOT_FOUND` y el ingreso propio del servidor funciona igual.
-
-### Usar otro proyecto
-
-Sin tocar el código, con `--dart-define` (y el mismo `projectId` en el `.env` del servidor):
-
-```powershell
-D:\DevCache\flutter\bin\flutter run `
-  --dart-define=FIREBASE_API_KEY=AIza... `
-  --dart-define=FIREBASE_APP_ID=1:123456789012:android:abc123 `
-  --dart-define=FIREBASE_PROJECT_ID=otro-proyecto `
-  --dart-define=FIREBASE_SENDER_ID=123456789012
-```
-
-Si se deja vacío cualquiera de los cuatro, el botón de Firebase no aparece y la app
-funciona con el ingreso propio. Por eso `flutter test` y `flutter build` nunca dependen
-de la consola de Firebase.
-
-## Recetas (PB-05)
-«¿Qué cocino con esto?» busca recetas por ingrediente en
-[TheMealDB](https://www.themealdb.com/api.php), un servicio público de solo lectura.
-Son dos consultas GET: `filter.php?i=` para la lista y `lookup.php?i=` para una receta.
-
-- El inventario **no** se envía: solo viaja el ingrediente buscado.
-- Los atajos proponen lo que vence antes, para consumirlo primero (PB-05).
-- `traductor_ingredientes.dart` pasa el nombre del inventario al término que pide la API
-  («Pechuga de pollo» → `chicken_breast`), con tildes y plurales. Es la misma tabla de la
-  app Kotlin, comprobada contra el servicio.
-- Lo consultado queda guardado en el teléfono: sin Internet se muestra la última búsqueda,
-  con la fecha a la vista, y las recetas ya abiertas siguen disponibles.
-
-## Ajustes
-Reúne lo que antes estaba repartido: la cuenta de la familia (cambiar de perfil, cerrar
-sesión), los avisos de vencimiento, el orden del inventario, el tema oscuro, las dos
-pruebas de conexión (TheMealDB y el servidor propio) y la versión.
-
-El tema y el orden se guardan con `shared_preferences`, con las mismas claves
-(`dark_theme`, `inventory_sort`) que el DataStore de la app Kotlin.
-
-## Diferencias con la app Kotlin 0.6.0
-- La app Kotlin **no** tiene Firebase: entra solo con la contraseña del servidor.
-- No guarda datos en el teléfono: sin servidor muestra el error y el botón Reintentar.
-- La foto del alimento (RF-41) solo está en Flutter: la Kotlin no la tiene.
-- De la Kotlin falta aquí **Cerca** (puntos de donación en el mapa) y, de Ajustes, la
-  introducción y el consejo de bienvenida.
+- SQL siempre parametrizado (`$1, $2…`): el texto del cliente nunca se concatena en una consulta.
+- La base valida otra vez con CHECK y llaves foráneas: es la última defensa si un cliente se salta la validación.
+- Los errores no exponen trazas ni detalles internos al cliente.
+- Las contraseñas se guardan con scrypt y los tokens solo como SHA-256. Cada consulta filtra por la familia de la sesión.
+- Los ID token de Firebase se verifican con el módulo `crypto` de Node, sin dependencias nuevas: firma RS256 contra las claves públicas de Google y comprobación de `aud`, `iss`, `exp`, `iat` y `sub`. Lo de `aud` importa tanto como la firma: **una firma válida de otro proyecto de Firebase también es una firma válida de Google**. Para unir una cuenta de Firebase a una familia que ya existe se exige el correo verificado; si no, cualquiera podría registrarse en Firebase con el correo de otra familia. Sin `FIREBASE_PROJECT_ID`, el endpoint responde 503 en vez de aceptar un token que no puede comprobar.
+- El servidor no necesita una cuenta de servicio de Firebase: solo lee las claves **públicas** de Google.
+- Escucha solo en `127.0.0.1`: es un servidor de desarrollo para una PC. **Para publicarlo en Internet falta HTTPS y un límite de intentos de ingreso.**
